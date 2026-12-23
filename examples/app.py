@@ -1,24 +1,18 @@
+
 """
-|
 app.py
 
-Example FastAPI app demonstrating all three rate limiting patterns
+Example FastAPI application demonstrating all three
+rate-limiting patterns using fastapi-420.
 
-Shows how to wire up fastapi-420 in a real application. Uses
-ScopedRateLimiter for auth endpoints with strict brute-force
-protection, the @limiter.limit() decorator for public endpoints,
-and RateLimitDep dependency injection for one-off limits. Includes
-lifespan setup with init()/close() and Redis storage configuration.
-Defines 12 routes across auth, public, and user endpoint groups.
-
-Connects to:
-  __init__.py - imports RateLimiter, settings, ScopedRateLimiter
-  types.py - imports Algorithm, FingerprintLevel
+Configured for local development and Render deployment.
 """
 
 from __future__ import annotations
 
+import os
 import uvicorn
+
 from contextlib import asynccontextmanager
 
 from fastapi import (
@@ -26,6 +20,9 @@ from fastapi import (
     FastAPI,
     Request,
 )
+
+from fastapi.responses import RedirectResponse
+
 from fastapi_420 import (
     RateLimiter,
     RateLimiterSettings,
@@ -35,200 +32,402 @@ from fastapi_420 import (
     set_global_limiter,
     RateLimitDep,
 )
+
 from fastapi_420.types import Algorithm, FingerprintLevel
 
 
+# ==========================================
+# STORAGE CONFIGURATION
+# ==========================================
+
 storage_settings = StorageSettings(
-    REDIS_URL = "redis://localhost:6767/0",
-    MEMORY_MAX_KEYS = 50_000,
+    REDIS_URL=os.getenv("REDIS_URL"),
+    MEMORY_MAX_KEYS=50_000,
 )
+
+
+# ==========================================
+# FINGERPRINT CONFIGURATION
+# ==========================================
 
 fingerprint_settings = FingerprintSettings(
-    LEVEL = FingerprintLevel.NORMAL,
-    TRUST_X_FORWARDED_FOR = True,
+    LEVEL=FingerprintLevel.NORMAL,
+    TRUST_X_FORWARDED_FOR=True,
 )
+
+
+# ==========================================
+# RATE LIMITER CONFIGURATION
+# ==========================================
 
 settings = RateLimiterSettings(
-    ALGORITHM = Algorithm.SLIDING_WINDOW,
-    KEY_PREFIX = "myapp",
-    INCLUDE_HEADERS = True,
-    FAIL_OPEN = True,
-    LOG_VIOLATIONS = True,
-    storage = storage_settings,
-    fingerprint = fingerprint_settings,
+    ALGORITHM=Algorithm.SLIDING_WINDOW,
+    KEY_PREFIX="myapp",
+    INCLUDE_HEADERS=True,
+    FAIL_OPEN=True,
+    LOG_VIOLATIONS=True,
+    storage=storage_settings,
+    fingerprint=fingerprint_settings,
 )
 
-limiter = RateLimiter(settings = settings)
+limiter = RateLimiter(settings=settings)
 
+
+# ==========================================
+# APPLICATION LIFESPAN
+# ==========================================
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     await limiter.init()
     set_global_limiter(limiter)
-    yield
-    await limiter.close()
 
+    try:
+        yield
+    finally:
+        await limiter.close()
+
+
+# ==========================================
+# FASTAPI APPLICATION
+# ==========================================
 
 app = FastAPI(
-    title = "Rate Limited API",
-    description = "Example API demonstrating fastapi_420 rate limiting",
-    lifespan = lifespan,
+    title="Rate Limited API",
+    description=(
+        "Example API demonstrating fastapi_420 "
+        "rate limiting"
+    ),
+    version="1.0.0",
+    lifespan=lifespan,
+    docs_url="/docs",
+    redoc_url="/redoc",
 )
 
+
+# ==========================================
+# HOMEPAGE
+# ==========================================
+
+@app.get("/", include_in_schema=False)
+async def home():
+    return RedirectResponse(url="/docs")
+
+
+# ==========================================
+# AUTHENTICATION RATE LIMITER
+# ==========================================
+
 auth_limiter = ScopedRateLimiter(
-    prefix = "/auth",
-    default_rules = ["5/minute",
-                     "20/hour"],
-    endpoint_rules = {
-        "POST:/auth/login": ["3/minute",
-                             "10/hour"],
-        "POST:/auth/register": ["2/minute",
-                                "5/hour"],
-        "POST:/auth/forgot-password": ["2/minute",
-                                       "5/hour"],
+    prefix="/auth",
+    default_rules=[
+        "5/minute",
+        "20/hour",
+    ],
+    endpoint_rules={
+        "POST:/auth/login": [
+            "3/minute",
+            "10/hour",
+        ],
+        "POST:/auth/register": [
+            "2/minute",
+            "5/hour",
+        ],
+        "POST:/auth/forgot-password": [
+            "2/minute",
+            "5/hour",
+        ],
     },
 )
 
+
+# ==========================================
+# PUBLIC RATE LIMITER
+# ==========================================
+
 public_limiter = ScopedRateLimiter(
-    prefix = "/public",
-    default_rules = ["100/minute",
-                     "1000/hour"],
+    prefix="/public",
+    default_rules=[
+        "100/minute",
+        "1000/hour",
+    ],
 )
 
+
+# ==========================================
+# USER RATE LIMITER
+# ==========================================
+
 user_limiter = ScopedRateLimiter(
-    prefix = "/api",
-    default_rules = ["60/minute",
-                     "500/hour"],
-    endpoint_rules = {
+    prefix="/api",
+    default_rules=[
+        "60/minute",
+        "500/hour",
+    ],
+    endpoint_rules={
         "POST:/api/upload": ["10/minute"],
         "GET:/api/export": ["5/minute"],
     },
 )
 
 
-@app.post("/auth/login", dependencies = [Depends(auth_limiter)])
+# ==========================================
+# AUTHENTICATION ENDPOINTS
+# ==========================================
+
+@app.post(
+    "/auth/login",
+    dependencies=[Depends(auth_limiter)],
+    tags=["Authentication"],
+)
 async def login(username: str, password: str):
     """
-    Strict rate limit: 3/minute, 10/hour
-    Prevents brute force attacks
+    Strict rate limit: 3/minute, 10/hour.
+
+    Demonstration endpoint for brute-force protection.
     """
-    return {"token": "fake_jwt_token", "user": username}
+    return {
+        "token": "fake_jwt_token",
+        "user": username,
+    }
 
 
-@app.post("/auth/register", dependencies = [Depends(auth_limiter)])
-async def register(username: str, email: str, password: str):
+@app.post(
+    "/auth/register",
+    dependencies=[Depends(auth_limiter)],
+    tags=["Authentication"],
+)
+async def register(
+    username: str,
+    email: str,
+    password: str,
+):
     """
-    Very strict: 2/minute, 5/hour
-    Prevents mass account creation
+    Very strict: 2/minute, 5/hour.
+    Demonstrates mass account creation protection.
     """
-    return {"user_id": 123, "username": username}
+    return {
+        "user_id": 123,
+        "username": username,
+    }
 
 
-@app.post("/auth/forgot-password", dependencies = [Depends(auth_limiter)])
+@app.post(
+    "/auth/forgot-password",
+    dependencies=[Depends(auth_limiter)],
+    tags=["Authentication"],
+)
 async def forgot_password(email: str):
     """
-    Very strict: 2/minute, 5/hour
-    Prevents email bombing
+    Very strict: 2/minute, 5/hour.
+    Demonstrates email bombing protection.
     """
-    return {"message": "If that email exists, we sent a reset link"}
+    return {
+        "message": (
+            "If that email exists, "
+            "we sent a reset link"
+        )
+    }
 
 
-@app.get("/public/products")
+# ==========================================
+# PUBLIC ENDPOINTS
+# ==========================================
+
+@app.get(
+    "/public/products",
+    tags=["Public"],
+)
 @limiter.limit("100/minute")
 async def list_products(request: Request):
     """
-    Relaxed limit for public browsing
-    Uses decorator style
+    Relaxed rate limit for public browsing.
+    Uses decorator-style rate limiting.
     """
-    return {"products": [{"id": 1, "name": "Widget"}]}
+    return {
+        "products": [
+            {
+                "id": 1,
+                "name": "Widget",
+            }
+        ]
+    }
 
 
-@app.get("/public/search")
+@app.get(
+    "/public/search",
+    tags=["Public"],
+)
 @limiter.limit("50/minute")
 async def search(request: Request, q: str):
     """
-    Slightly stricter for search (more expensive)
+    Search endpoint with a limit of 50/minute.
     """
-    return {"results": [], "query": q}
+    return {
+        "results": [],
+        "query": q,
+    }
 
 
-@app.get("/api/me", dependencies = [Depends(user_limiter)])
+# ==========================================
+# USER ENDPOINTS
+# ==========================================
+
+@app.get(
+    "/api/me",
+    dependencies=[Depends(user_limiter)],
+    tags=["User API"],
+)
 async def get_current_user():
     """
-    Standard user endpoint: 60/minute
+    Standard user endpoint: 60/minute.
     """
-    return {"user_id": 123, "username": "johndoe"}
+    return {
+        "user_id": 123,
+        "username": "johndoe",
+    }
 
 
 @app.get(
     "/api/dashboard",
-    dependencies = [Depends(user_limiter)],
+    dependencies=[Depends(user_limiter)],
+    tags=["User API"],
 )
 async def dashboard():
     """
-    Standard user endpoint: 60/minute
+    Standard dashboard endpoint: 60/minute.
     """
-    return {"stats": {"visits": 1000, "conversions": 50}}
+    return {
+        "stats": {
+            "visits": 1000,
+            "conversions": 50,
+        }
+    }
 
 
-@app.post("/api/upload", dependencies = [Depends(user_limiter)])
+@app.post(
+    "/api/upload",
+    dependencies=[Depends(user_limiter)],
+    tags=["User API"],
+)
 async def upload_file():
     """
-    Stricter for uploads: 10/minute
+    Upload endpoint: 10/minute.
     """
-    return {"file_id": "abc123", "status": "uploaded"}
+    return {
+        "file_id": "abc123",
+        "status": "uploaded",
+    }
 
 
-@app.get("/api/export", dependencies = [Depends(user_limiter)])
+@app.get(
+    "/api/export",
+    dependencies=[Depends(user_limiter)],
+    tags=["User API"],
+)
 async def export_data():
     """
-    Very strict for exports: 5/minute
-    Expensive operation
+    Export endpoint: 5/minute.
     """
-    return {"download_url": "/files/export_123.csv"}
+    return {
+        "download_url": "/files/export_123.csv"
+    }
 
 
 @app.get(
     "/api/settings",
-    dependencies = [Depends(RateLimitDep("30/minute"))],
+    dependencies=[Depends(RateLimitDep("30/minute"))],
+    tags=["User API"],
 )
 async def get_settings():
     """
-    Using RateLimitDep directly for one off limits
+    Demonstrates direct RateLimitDep usage.
     """
-    return {"theme": "dark", "notifications": True}
+    return {
+        "theme": "dark",
+        "notifications": True,
+    }
 
 
-@app.get("/admin/users")
+# ==========================================
+# ADMIN ENDPOINTS
+# ==========================================
+
+@app.get(
+    "/admin/users",
+    tags=["Admin"],
+)
 async def admin_list_users():
     """
-    No rate limit for admin endpoints
-    In production you would add auth middleware
+    Demonstration endpoint without rate limiting.
+    Production usage requires authentication.
     """
-    return {"users": [{"id": 1, "username": "admin"}]}
+    return {
+        "users": [
+            {
+                "id": 1,
+                "username": "admin",
+            }
+        ]
+    }
 
 
-@app.get("/admin/stats")
+@app.get(
+    "/admin/stats",
+    tags=["Admin"],
+)
 async def admin_stats():
     """
-    No rate limit
+    Demonstration admin statistics.
     """
-    return {"total_users": 10000, "active_today": 500}
-
-
-@app.get("/health")
-async def health():
-    """
-    Health check, excluded from rate limiting by default
-    """
-    storage_healthy = await limiter._storage.health_check(
-    ) if limiter._storage else False
     return {
-        "status": "healthy",
+        "total_users": 10000,
+        "active_today": 500,
+    }
+
+
+# ==========================================
+# HEALTH CHECK
+# ==========================================
+
+@app.get(
+    "/health",
+    tags=["System"],
+)
+async def health():
+
+    storage_healthy = False
+
+    try:
+        if limiter._storage:
+            storage_healthy = (
+                await limiter._storage.health_check()
+            )
+    except Exception:
+        storage_healthy = False
+
+    healthy = (
+        limiter.is_initialized
+        and storage_healthy
+    )
+
+    return {
+        "status": "healthy" if healthy else "degraded",
         "limiter_initialized": limiter.is_initialized,
         "storage_healthy": storage_healthy,
     }
 
 
+# ==========================================
+# APPLICATION ENTRY POINT
+# ==========================================
+
 if __name__ == "__main__":
-    uvicorn.run(app, host = "0.0.0.0", port = 8000)
+
+    port = int(os.getenv("PORT", "8000"))
+
+    uvicorn.run(
+        app,
+        host="0.0.0.0",
+        port=port,
+    )
