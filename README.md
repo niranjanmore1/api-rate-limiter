@@ -17,7 +17,7 @@
 ╚══════════════════════════════════════════════════╝
 ```
 
-[![Live Dashboard](https://img.shields.io/badge/LAUNCH-LIVE_DASHBOARD-00C853?style=for-the-badge&logo=render&logoColor=white)](https://api-rate-limiter-1-cw25.onrender.com/dashboard)
+[![Live Dashboard](https://img.shields.io/badge/LAUNCH-LIVE_DASHBOARD-00C853?style=for-the-badge&logo=render&logoColor=white)](https://api-rate-limiter-v-iv.onrender.com/dashboard)
 [![API Documentation](https://img.shields.io/badge/EXPLORE-API_DOCUMENTATION-009688?style=for-the-badge&logo=fastapi&logoColor=white)](https://api-rate-limiter-1-cw25.onrender.com/docs)
 
 ![Python](https://img.shields.io/badge/Python-3.14+-3776AB?style=flat-square&logo=python&logoColor=white)
