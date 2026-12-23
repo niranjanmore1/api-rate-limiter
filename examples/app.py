@@ -2,9 +2,7 @@
 """
 app.py
 
-Example FastAPI application demonstrating all three
-rate-limiting patterns using fastapi-420.
-
+FastAPI Rate Limiter
 Configured for local development and Render deployment.
 """
 
@@ -15,13 +13,7 @@ import uvicorn
 
 from contextlib import asynccontextmanager
 
-from fastapi import (
-    Depends,
-    FastAPI,
-    Request,
-)
-
-from fastapi.responses import RedirectResponse
+from fastapi import Depends, FastAPI, Request
 
 from fastapi_420 import (
     RateLimiter,
@@ -93,11 +85,8 @@ async def lifespan(app: FastAPI):
 # ==========================================
 
 app = FastAPI(
-    title="Rate Limited API",
-    description=(
-        "Example API demonstrating fastapi_420 "
-        "rate limiting"
-    ),
+    title="API Rate Limiter",
+    description="API Rate Limiting and Monitoring Dashboard",
     version="1.0.0",
     lifespan=lifespan,
     docs_url="/docs",
@@ -105,13 +94,10 @@ app = FastAPI(
 )
 
 
-# ==========================================
-# HOMEPAGE
-# ==========================================
-
-@app.get("/", include_in_schema=False)
-async def home():
-    return RedirectResponse(url="/docs")
+# IMPORTANT:
+# Do not define a "/" route here.
+# The graphical dashboard registers its own route
+# inside examples/dashboard.py.
 
 
 # ==========================================
@@ -183,8 +169,7 @@ user_limiter = ScopedRateLimiter(
 async def login(username: str, password: str):
     """
     Strict rate limit: 3/minute, 10/hour.
-
-    Demonstration endpoint for brute-force protection.
+    Demonstration endpoint only.
     """
     return {
         "token": "fake_jwt_token",
@@ -204,7 +189,6 @@ async def register(
 ):
     """
     Very strict: 2/minute, 5/hour.
-    Demonstrates mass account creation protection.
     """
     return {
         "user_id": 123,
@@ -220,7 +204,6 @@ async def register(
 async def forgot_password(email: str):
     """
     Very strict: 2/minute, 5/hour.
-    Demonstrates email bombing protection.
     """
     return {
         "message": (
@@ -241,8 +224,7 @@ async def forgot_password(email: str):
 @limiter.limit("100/minute")
 async def list_products(request: Request):
     """
-    Relaxed rate limit for public browsing.
-    Uses decorator-style rate limiting.
+    Public browsing: 100 requests/minute.
     """
     return {
         "products": [
@@ -261,7 +243,7 @@ async def list_products(request: Request):
 @limiter.limit("50/minute")
 async def search(request: Request, q: str):
     """
-    Search endpoint with a limit of 50/minute.
+    Search endpoint: 50 requests/minute.
     """
     return {
         "results": [],
@@ -279,9 +261,6 @@ async def search(request: Request, q: str):
     tags=["User API"],
 )
 async def get_current_user():
-    """
-    Standard user endpoint: 60/minute.
-    """
     return {
         "user_id": 123,
         "username": "johndoe",
@@ -294,9 +273,6 @@ async def get_current_user():
     tags=["User API"],
 )
 async def dashboard():
-    """
-    Standard dashboard endpoint: 60/minute.
-    """
     return {
         "stats": {
             "visits": 1000,
@@ -311,9 +287,6 @@ async def dashboard():
     tags=["User API"],
 )
 async def upload_file():
-    """
-    Upload endpoint: 10/minute.
-    """
     return {
         "file_id": "abc123",
         "status": "uploaded",
@@ -326,9 +299,6 @@ async def upload_file():
     tags=["User API"],
 )
 async def export_data():
-    """
-    Export endpoint: 5/minute.
-    """
     return {
         "download_url": "/files/export_123.csv"
     }
@@ -340,9 +310,6 @@ async def export_data():
     tags=["User API"],
 )
 async def get_settings():
-    """
-    Demonstrates direct RateLimitDep usage.
-    """
     return {
         "theme": "dark",
         "notifications": True,
@@ -359,7 +326,7 @@ async def get_settings():
 )
 async def admin_list_users():
     """
-    Demonstration endpoint without rate limiting.
+    Demonstration endpoint.
     Production usage requires authentication.
     """
     return {
@@ -377,9 +344,6 @@ async def admin_list_users():
     tags=["Admin"],
 )
 async def admin_stats():
-    """
-    Demonstration admin statistics.
-    """
     return {
         "total_users": 10000,
         "active_today": 500,
