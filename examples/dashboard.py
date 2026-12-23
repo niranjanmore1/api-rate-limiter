@@ -6,7 +6,7 @@ import uvicorn
 from fastapi import Request
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 
-from app import app, settings
+from examples.app import app, settings
 
 events = deque(maxlen=5000)
 banned: set[str] = set()
